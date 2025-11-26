@@ -1,0 +1,226 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Card Generator + BIN Checker — Sci-Fi Interface</title>
+
+  <!-- Local Tailwind CSS -->
+  <link href="./output.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="starfield"></canvas>
+
+<div class="max-w-6xl mx-auto px-6 py-10 relative z-10">
+
+  <header class="flex items-center gap-4 mb-8">
+    <div class="w-14 h-14 rounded-full bg-gradient-to-tr from-[#00f6ff] to-[#ff00aa] shadow-lg"></div>
+    <div>
+      <h1 class="orbi text-3xl md:text-4xl font-extrabold tracking-tight">NEBULA • CARD FORGE</h1>
+      <p class="text-sm text-slate-300/80">Beta-Version</p>
+    </div>
+    <div class="ml-auto text-xs text-slate-400 mono">by fathi_azzam</div>
+  </header>
+
+  <div class="grid lg:grid-cols-3 gap-6">
+
+    <!-- Controls -->
+    <section class="p-5 rounded-2xl bg-white/5 backdrop-blur">
+      <h2 class="orbi text-lg mb-3">Settings</h2>
+
+      <label class="block text-sm mb-2">
+        BINs
+        <textarea id="bins" rows="4" class="mt-2 w-full p-3 rounded-xl bg-black/30 border border-slate-700 text-slate-100"></textarea>
+      </label>
+
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <input id="month" type="text" placeholder="MM" class="p-2 rounded-xl bg-black/30 border border-slate-700 text-slate-100" />
+        <input id="year" type="text" placeholder="YYYY" class="p-2 rounded-xl bg-black/30 border border-slate-700 text-slate-100" />
+      </div>
+
+      <label class="block text-sm mb-3">
+        Amount
+        <input id="amount" type="number" min="1" value="10" class="mt-2 w-full p-2 rounded-xl bg-black/30 border border-slate-700 text-slate-100" />
+      </label>
+
+      <div class="flex gap-2 flex-wrap">
+        <button id="btnGen" class="flex-1 bg-cyan-600 px-4 py-2 rounded-xl">Generate</button>
+        <button id="btnCopy" class="flex-1 bg-violet-600 px-4 py-2 rounded-xl">Copy</button>
+      </div>
+      <div class="flex gap-2 mt-3">
+        <button id="btnDownload" class="flex-1 bg-slate-700/40 px-3 py-2 rounded-xl">Download TXT</button>
+        <button id="btnReset" class="flex-1 bg-rose-600 px-3 py-2 rounded-xl">Reset</button>
+      </div>
+      <div class="mt-4">
+        <progress id="progressBar" value="0" max="100"></progress>
+      </div>
+      <div class="mt-4">
+        <button id="btnSaveFav" class="w-full bg-indigo-600 px-3 py-2 rounded-xl">Save as Favorite</button>
+      </div>
+
+      <!-- BIN Checker -->
+      <div class="mt-6">
+        <label class="block text-sm mb-2">Check BIN</label>
+        <input id="binInput" type="text" maxlength="6" placeholder="Enter BIN" class="p-2 rounded-xl bg-black/30 border border-slate-700 text-slate-100 w-full mb-2">
+        <button onclick="checkBin()" class="w-full bg-green-600 px-3 py-2 rounded-xl">Check BIN</button>
+        <div id="binResult" class="mt-3 p-3 rounded-xl bg-black/30 border border-slate-700 text-slate-100 mono" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section class="lg:col-span-2 space-y-4">
+      <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
+        <h3 class="orbi text-lg mb-3">Results</h3>
+        <textarea id="result" rows="8" class="w-full p-3 rounded-xl bg-black/30 border border-slate-700 text-slate-100 mono" readonly></textarea>
+      </div>
+      <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
+        <h3 class="orbi text-lg mb-3">Favorites</h3>
+        <div id="favoritesList" class="space-y-2"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* starfield bg */
+(function(){
+  const c=document.getElementById('starfield'),ctx=c.getContext('2d');
+  let w,h,stars=[];
+  function resize(){w=c.width=innerWidth;h=c.height=innerHeight;stars=Array.from({length:180},()=>({x:Math.random()*w,y:Math.random()*h,s:Math.random()*2}))}
+  function draw(){ctx.clearRect(0,0,w,h);ctx.fillStyle="#fff";for(const s of stars){ctx.globalAlpha=0.5+Math.random()*0.5;ctx.beginPath();ctx.arc(s.x,s.y,s.s,0,2*Math.PI);ctx.fill();s.x+=0.2;if(s.x>w) s.x=0}} 
+  function loop(){draw();requestAnimationFrame(loop)}
+  addEventListener('resize',resize);resize();loop();
+})();
+
+/* Luhn */
+function getLuhnDigit(num){
+  let sum=0,alt=false;
+  for(let i=num.length-1;i>=0;i--){
+    let n=parseInt(num[i]);if(alt){n*=2;if(n>9)n-=9}sum+=n;alt=!alt
+  }
+  return (10-(sum%10))%10;
+}
+function generateCard(bin){
+  let cc=bin;
+  while(cc.length<15){cc+=Math.floor(Math.random()*10)}
+  return cc+getLuhnDigit(cc);
+}
+
+/* main generate with no duplicates */
+async function generate(){
+  const binsRaw=document.getElementById('bins').value.trim();
+  if(!binsRaw) return alert('Enter BINs');
+  const bins=binsRaw.split('\n').map(x=>x.trim()).filter(Boolean);
+  const m=document.getElementById('month').value.trim();
+  const y=document.getElementById('year').value.trim();
+  const amt=parseInt(document.getElementById('amount').value)||1;
+  const prog=document.getElementById('progressBar');
+  const out=document.getElementById('result');
+  out.value='';prog.value=0;
+
+  const resultsSet = new Set(); // prevent duplicates
+  let results=[];
+
+  while(results.length < amt){
+    const bin=bins[results.length % bins.length].split('|');
+    const cc=generateCard(bin[0]);
+    const mm=bin[1]||m||String(Math.floor(Math.random()*12+1)).padStart(2,'0');
+    const yy=bin[2]||y||new Date().getFullYear()+Math.floor(Math.random()*5)+1;
+    const cvv=Math.floor(100+Math.random()*900);
+    const cardLine = `${cc}|${mm}|${yy}|${cvv}`;
+
+    if(!resultsSet.has(cardLine)){
+      resultsSet.add(cardLine);
+      results.push(cardLine);
+    }
+
+    if(results.length % 5 === 0){
+      prog.value=(results.length/amt)*100;
+      await new Promise(r=>setTimeout(r,10));
+    }
+  }
+
+  prog.value=100;
+  out.value=results.join('\n');
+}
+
+/* clipboard */
+function copyResult(){
+  const txt=document.getElementById('result').value;
+  if(!txt) return alert('No results');
+  navigator.clipboard.writeText(txt).then(()=>alert('Copied'));
+}
+/* download */
+function downloadResult(){
+  const txt=document.getElementById('result').value;
+  if(!txt) return alert('No results');
+  const blob=new Blob([txt],{type:'text/plain'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='cards.txt';a.click();URL.revokeObjectURL(a.href);
+}
+
+/* history + favorites */
+function loadFav(){return JSON.parse(localStorage.getItem('nebulaFavs')||'[]')}
+function saveFavs(f){localStorage.setItem('nebulaFavs',JSON.stringify(f))}
+function renderFav(){
+  const list=document.getElementById('favoritesList');list.innerHTML='';
+  const favs=loadFav();if(!favs.length){list.innerHTML='<div class="text-xs">No favorites</div>';return}
+  favs.forEach((f,i)=>{
+    const d=document.createElement('div');
+    d.className='p-2 bg-black/30 rounded flex justify-between';
+    d.innerHTML=`<pre class="text-xs">${f.bins}</pre>
+      <div><button onclick="applyFav(${i})" class="px-2 bg-cyan-600 rounded text-xs">Apply</button>
+      <button onclick="delFav(${i})" class="px-2 bg-rose-600 rounded text-xs">Delete</button></div>`;
+    list.appendChild(d);
+  })
+}
+function saveFavorite(){
+  const bins=document.getElementById('bins').value.trim();
+  if(!bins) return alert('Enter BINs');
+  const m=document.getElementById('month').value,y=document.getElementById('year').value,a=document.getElementById('amount').value;
+  const favs=loadFav();favs.push({bins,month:m,year:y,amount:a});saveFavs(favs);renderFav();
+}
+function applyFav(i){
+  const f=loadFav()[i];if(!f) return;
+  document.getElementById('bins').value=f.bins;
+  document.getElementById('month').value=f.month;
+  document.getElementById('year').value=f.year;
+  document.getElementById('amount').value=f.amount;
+}
+function delFav(i){const favs=loadFav();favs.splice(i,1);saveFavs(favs);renderFav()}
+
+/* BIN Checker */
+async function checkBin() {
+  const bin = document.getElementById('binInput').value;
+  if(!bin || bin.length !== 6) { alert('Enter 6-digit BIN'); return; }
+  try {
+    const res = await fetch(`https://payment.smart-glocal.com/api/apm/card/${bin}/eyJib3RJZCI6NTMxNDY1MzQ4MSwiYm90QWNjb3VudCI6IjhmMDgyY2NhZDFjNGY2OWRiYzY3OGZhNDA5OTI0ZmI2Y2RlNWNjMTAiLCJjdXN0b21lcklkIjo2NDA2MTc0OTE0LCJjdXN0b21lckxvY2FsZSI6ImVuIiwicHVibGljVG9rZW4iOiJkNTVjNDk4OGVlNjg4MjQzYTY5NzcyNzc1NTVmNGI5ZTJkZTc3Y2MwY2Q1ZWZjMWYxNDUyYWVhMjljYWI0Y2IzIn0=/c1eb3d464b054cf03f532d45206a2891dfaa4ec86b3c8ee03ce5497328d4bcce`);
+    const data = await res.json();
+    if(data.cardInfo){
+      const info = `
+Country: ${data.cardInfo.country || 'N/A'}
+Type: ${data.cardInfo.cardType || 'N/A'}
+Category: ${data.cardInfo.cardCategory || 'N/A'}
+Brand: ${data.cardInfo.cardBrand || 'N/A'}
+Bank: ${data.cardInfo.bankName || 'N/A'}
+      `;
+      const r = document.getElementById('binResult');
+      r.innerText = info;
+      r.style.display = 'block';
+    } else {
+      alert('No data found for this BIN');
+    }
+  } catch(e){console.error(e); alert('Error fetching BIN data');}
+}
+
+/* events */
+btnGen.onclick=generate;
+btnCopy.onclick=copyResult;
+btnDownload.onclick=downloadResult;
+btnReset.onclick=()=>document.getElementById('result').value='';
+btnSaveFav.onclick=saveFavorite;
+window.onload=renderFav;
+</script>
+</body>
+</html>
